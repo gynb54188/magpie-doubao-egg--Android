@@ -68,7 +68,11 @@ export async function createNativePanel({dir,tmpRoot,services,originForPort,mode
   const g=gateway(),path=req.url;
   const send=v=>sendJson(res,200,v);
   try{
-   if(!g.accepts(req)||req.headers['sec-fetch-site']==='cross-site')throw fail(403,'只接受受信任的面板入口。');
+   if(!g.accepts(req))throw fail(403,'只接受受信任的面板入口。');
+   // magpie 的插件页 iframe 是 sandbox="allow-scripts"，没有 allow-same-origin，
+   // 开启它的源是不透明源；从这种帧发起的跳转，浏览器一律标 sec-fetch-site: cross-site。
+   // Host 已绑定到本机回环，所以文档导航放行；面板接口仍按 Origin + X-Doubao-Panel 校验。
+   if(req.headers['sec-fetch-site']==='cross-site'&&req.headers['sec-fetch-mode']!=='navigate')throw fail(403,'只接受受信任的面板入口。');
    if(req.method==='GET'&&Object.hasOwn(files,path)){
     const [file,type]=files[path];res.writeHead(200,{'Content-Type':type});
     createReadStream(new URL(file,assets)).on('error',()=>res.destroy()).pipe(res);return;
