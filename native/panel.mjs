@@ -55,7 +55,11 @@ export async function createNativePanel({dir,tmpRoot,services,originForPort,mode
  });
  async function loginStatus(){
   const remote=!!publicOrigin;
-  return {...login.status(),platform:process.platform,browsers:remote?[]:await login.options(),nativeAvailable:false,
+  const browsers=remote?[]:await login.options();
+  // 安卓/proot 里常常探测不到可驱动的 Chromium；补一个“系统默认浏览器”兜底，
+  // 面板才会把“打开浏览器登录 → 粘贴 Cookie”这条路露出来，而不是直接灰掉。
+  if(!remote&&!browsers.length)browsers.push({id:'system',name:'系统默认浏览器（手动粘贴 Cookie）'});
+  return {...login.status(),platform:process.platform,browsers,nativeAvailable:false,
    mode:remote?'cloud':'local',cloud:remote?undefined:cloudSync?await cloudSync.status():{configured:false},
    ...(remote?{message:'在本机面板完成浏览器登录，再将账号备份导入云端。'}:{})};
  }
