@@ -62,7 +62,9 @@ export async function createNativePanel({dir,tmpRoot,services,originForPort,mode
  async function handler(req,res){
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cross-Origin-Resource-Policy','same-origin');
-  res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors 'none'; form-action 'none'");
+  // frame-ancestors：面板要能被 magpie 的插件页 iframe 嵌入（沙箱 allow-scripts）。
+  // * 只匹配网络协议（http/https）；桌面窗口是 wails:，单独列出。
+  res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors * wails:; form-action 'none'");
   const g=gateway(),path=req.url;
   const send=v=>sendJson(res,200,v);
   try{
