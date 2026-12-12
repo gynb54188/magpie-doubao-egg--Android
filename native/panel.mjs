@@ -78,9 +78,11 @@ export async function createNativePanel({dir,tmpRoot,services,originForPort,mode
     res.writeHead(204,{'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'x-doubao-panel, content-type','Access-Control-Max-Age':'600'});
     res.end();return;
    }
-   // 沙箱帧的请求天然是 cross-site（文档源不透明），它就是我们自己的面板页，放行；
-   // 其他来源的跨站请求照旧拒掉。
-   if(req.headers['sec-fetch-site']==='cross-site'&&!opaque&&req.headers['sec-fetch-mode']!=='navigate')throw fail(403,'只接受受信任的面板入口。');
+   // 沙箱帧的请求天然是 cross-site（文档源不透明），且 <link>/<script> 这类
+   // no-cors 子资源浏览器不送 Origin，所以不能靠 opaque 判断：静态文件一律放行，
+   // 接口仍要过 X-Doubao-Panel + Origin（跨站读不到数据）。
+   const asset=req.method==='GET'&&Object.hasOwn(files,path);
+   if(req.headers['sec-fetch-site']==='cross-site'&&!opaque&&!asset&&req.headers['sec-fetch-mode']!=='navigate')throw fail(403,'只接受受信任的面板入口。');
    if(req.method==='GET'&&Object.hasOwn(files,path)){
     const [file,type]=files[path];res.writeHead(200,{'Content-Type':type});
     createReadStream(new URL(file,assets)).on('error',()=>res.destroy()).pipe(res);return;
