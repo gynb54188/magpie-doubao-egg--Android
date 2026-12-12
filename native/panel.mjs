@@ -61,7 +61,8 @@ export async function createNativePanel({dir,tmpRoot,services,originForPort,mode
  }
  async function handler(req,res){
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
-  res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cross-Origin-Resource-Policy','same-origin');
+  // 面板要被 magpie 的沙箱帧当成子资源加载，CORP 不能再要求同源（帧的源是不透明的）。
+  res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cross-Origin-Resource-Policy','cross-origin');
   const g=gateway(),path=req.url;
   // magpie 的插件页 iframe 是 sandbox="allow-scripts"，没有 allow-same-origin：
   // 它的文档源是不透明源（Origin: null），'self' 在那种文档里匹配不到任何地址，
