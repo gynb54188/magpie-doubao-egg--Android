@@ -212,8 +212,13 @@ export class BrowserLogin {
   }
   async prepare(session,browserId){
     try{
+      // 安卓/proot：探测不到可驱动的浏览器时，直接把“系统默认浏览器 + 粘贴 Cookie”当成唯一可用的路，
+      // 而不是报“未找到可用的浏览器”把用户卡死。
       const browsers=await this.discover();
-      const browser=browserId===undefined?browsers[0]:browsers.find(b=>b.id===browserId);
+      const fallback={id:'system',name:'系统默认浏览器'};
+      const browser=browserId==='system'?fallback
+        :browserId===undefined?(browsers[0]??fallback)
+        :(browsers.find(b=>b.id===browserId)??(browsers.length?null:fallback));
       if(!browser)throw failure(409,'未找到可用的浏览器。请在系统里设置默认浏览器，或在工作台导入账号 JSON。');
       if(session.cancelled)return;
       this.state.browserName=browser.name;
@@ -222,10 +227,10 @@ export class BrowserLogin {
         // 先试宿主桥接（proot 部署场景），失败再走 Termux 本体 termux-open。
         const opened=(await openSystemBrowser(LOGIN_URL))||(await openViaTermux(LOGIN_URL));
         if(session.cancelled)return;
-        this.update(session,opened?'awaiting_cookie':'error',
+        // 唤起失败也别结束会话：用户手动打开豆包登录后，仍然能在这里粘贴 Cookie 接入。
+        this.update(session,'awaiting_cookie',
           opened?'已在系统默认浏览器打开豆包。登录完成后回到本页粘贴 Cookie（或整个请求头）即可接入。'
-                 :'没能唤起系统浏览器。请手动打开豆包官网登录，再回来粘贴 Cookie。');
-        if(!opened)await this.finish(session);
+                 :'没能自动唤起浏览器。请手动打开豆包官网完成登录，再回来粘贴 Cookie。');
         return;
       }
       await ensurePrivateDir(this.tmpRoot);
