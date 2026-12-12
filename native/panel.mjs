@@ -62,17 +62,24 @@ export async function createNativePanel({dir,tmpRoot,services,originForPort,mode
  async function handler(req,res){
   res.setHeader('Cache-Control','no-store');res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');res.setHeader('Cross-Origin-Resource-Policy','same-origin');
-  // frame-ancestors：面板要能被 magpie 的插件页 iframe 嵌入（沙箱 allow-scripts）。
-  // * 只匹配网络协议（http/https）；桌面窗口是 wails:，单独列出。
-  res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self'; base-uri 'none'; frame-ancestors * wails:; form-action 'none'");
   const g=gateway(),path=req.url;
+  // magpie 的插件页 iframe 是 sandbox="allow-scripts"，没有 allow-same-origin：
+  // 它的文档源是不透明源（Origin: null），'self' 在那种文档里匹配不到任何地址，
+  // 所以 CSP 与 CORS 一律写成显式回环源，面板才能在侧栏里正常加载样式与脚本。
+  const opaque=req.headers.origin==='null';
+  res.setHeader('Access-Control-Allow-Origin',opaque?'null':g.origin);
+  res.setHeader('Vary','Origin');
+  res.setHeader('Content-Security-Policy',"default-src 'none'; script-src "+g.origin+"; style-src "+g.origin+"; connect-src "+g.origin+"; img-src "+g.origin+" data:; base-uri 'none'; frame-ancestors * wails:; form-action 'none'");
   const send=v=>sendJson(res,200,v);
   try{
    if(!g.accepts(req))throw fail(403,'只接受受信任的面板入口。');
-   // magpie 的插件页 iframe 是 sandbox="allow-scripts"，没有 allow-same-origin，
-   // 开启它的源是不透明源；从这种帧发起的跳转，浏览器一律标 sec-fetch-site: cross-site。
-   // Host 已绑定到本机回环，所以文档导航放行；面板接口仍按 Origin + X-Doubao-Panel 校验。
-   if(req.headers['sec-fetch-site']==='cross-site'&&req.headers['sec-fetch-mode']!=='navigate')throw fail(403,'只接受受信任的面板入口。');
+   if(req.method==='OPTIONS'){
+    res.writeHead(204,{'Access-Control-Allow-Methods':'GET, POST, OPTIONS','Access-Control-Allow-Headers':'x-doubao-panel, content-type','Access-Control-Max-Age':'600'});
+    res.end();return;
+   }
+   // 沙箱帧的请求天然是 cross-site（文档源不透明），它就是我们自己的面板页，放行；
+   // 其他来源的跨站请求照旧拒掉。
+   if(req.headers['sec-fetch-site']==='cross-site'&&!opaque&&req.headers['sec-fetch-mode']!=='navigate')throw fail(403,'只接受受信任的面板入口。');
    if(req.method==='GET'&&Object.hasOwn(files,path)){
     const [file,type]=files[path];res.writeHead(200,{'Content-Type':type});
     createReadStream(new URL(file,assets)).on('error',()=>res.destroy()).pipe(res);return;
@@ -81,14 +88,14 @@ export async function createNativePanel({dir,tmpRoot,services,originForPort,mode
     res.writeHead(200,{'Content-Type':'text/html; charset=utf-8','X-Corresponding-Source':sourceUrl()||''});
     res.end(sourcePage());return;
    }
-   if(req.headers['x-doubao-panel']!=='1'||req.headers.origin&&req.headers.origin!==g.origin)throw fail(403,'面板请求验证失败。');
+   if(req.headers['x-doubao-panel']!=='1'||(req.headers.origin&&req.headers.origin!==g.origin&&!opaque))throw fail(403,'面板请求验证失败。');
    if(req.method==='GET'){
     if(path==='/api/snapshot')return send({...services.snapshot(),capabilities:services.capabilities,native:true,apiBase:apiBase(),deployment:g.remote?'cloud':'local',loginAvailable:!g.remote&&(await login.options()).length>0});
     if(path==='/api/login-status')return send(await loginStatus());
     if(path==='/api/models'){const s=services.snapshot();return send({models:s.allModels,selectedModels:s.selectedModels,details:s.modelDetails});}
     throw fail(404,'未找到此面板接口。');
    }
-   if(req.method!=='POST'||req.headers.origin!==g.origin)throw fail(403,'面板操作来源不匹配。');
+   if(req.method!=='POST'||(req.headers.origin!==g.origin&&!opaque))throw fail(403,'面板操作来源不匹配。');
    const d=await readJson(req,['/api/backup/preview','/api/accounts/import'].includes(path)?524288:8192);
    switch(path){
     case '/api/backup/preview':return send(services.preview(d));
