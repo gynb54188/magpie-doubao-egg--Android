@@ -1,9 +1,15 @@
 // SPDX-FileCopyrightText: 2026 magpie-doubao-egg contributors
 // SPDX-License-Identifier: AGPL-3.0-only
-// page/app.js —— magpie 沙箱入口卡逻辑（零网络请求）。
-// 硬约束：iframe sandbox="allow-scripts"、CSP connect-src 'none'，无 fetch/WS/SSE、无内联脚本。
-// 从 magpie.options.get() 读 panelPort，拼出本机面板地址，供用户复制/手动打开。
-// 宿主桥：magpie.ready / magpie.theme / magpie.onTheme / magpie.options.get()（防御式消费）。
+// page/app.js —— magpie 沙箱入口卡：不再要求用户复制地址，直接把本帧导航到面板。
+//
+// 沙箱约束（magpie P4）：iframe sandbox="allow-scripts"、CSP connect-src 'none'，
+// 所以页面既不能 fetch，也不能 window.open / target=_blank；唯一可行的是
+// **让本帧自己跳转**到面板地址（导航不受 connect-src 限制，面板侧已放开
+// frame-ancestors）。跳转前这张卡只作 300ms 的过渡。
+//
+// 地址选择：
+//   1. 页面本身就在回环（127.0.0.1 / localhost / 桌面端 wails:）→ http://127.0.0.1:<panelPort>
+//   2. magpie web 从别的电脑打开（页面不是回环）→ 用宿主给的 magpie.service 反代地址
 (function () {
   "use strict";
 
@@ -12,46 +18,33 @@
 
   function $(id) { return document.getElementById(id); }
 
-  function applyTheme(t) {
-    if (typeof t === "string" && t) document.documentElement.setAttribute("data-theme", t);
+  function isLoopbackHost(h) {
+    if (!h) return true;
+    if (h === "0.0.0.0" || h === "::" || h === "[::1]") return true;
+    return /^127\./.test(h) || /^localhost$/i.test(h);
   }
 
-  // 从宿主访问主机名推导；不可能是回环的 0.0.0.0/:: 时用 127.0.0.1
-  function derivedHost() {
-    var h = "";
-    try { h = location.hostname || ""; } catch (e) { h = ""; }
-    if (!h || h === "0.0.0.0" || h === "::") return "127.0.0.1";
-    if (/^127\.|^localhost$/i.test(h)) return "127.0.0.1";
-    return h;
+  // 桌面端（wails://、file:）与回环都算同一台机器：直连 127.0.0.1
+  function sameMachine() {
+    try {
+      var p = String(location.protocol || "");
+      if (p !== "http:" && p !== "https:") return true;
+      return isLoopbackHost(location.hostname);
+    } catch (e) { return true; }
   }
 
-  function panelUrl() {
-    return "http://" + derivedHost() + ":" + panelPort;
+  function panelUrl(mp) {
+    var svc = "";
+    try { if (mp && typeof mp.service === "string") svc = mp.service; } catch (e) { svc = ""; }
+    if (!sameMachine() && svc) return svc;
+    return "http://127.0.0.1:" + panelPort;
   }
 
-  function render() {
-    var url = panelUrl();
+  function render(url) {
     var el = $("deUrl");
     if (el) el.textContent = url;
     var hint = $("deHint");
-    if (hint) hint.textContent = "面板只在本机回环地址监听，需在本设备浏览器打开。";
-  }
-
-  function wireButtons() {
-    var copy = $("deCopy"), open = $("deOpen");
-    if (copy) copy.addEventListener("click", function () {
-      var url = panelUrl();
-      try {
-        navigator.clipboard.writeText(url).then(function () {
-          copy.textContent = "已复制";
-          setTimeout(function () { copy.textContent = "复制地址"; }, 1200);
-        }, function () { fallbackCopy(url); });
-      } catch (e) { fallbackCopy(url); }
-    });
-    if (open) open.addEventListener("click", function () {
-      // sandbox 无 allow-popups 时 window.open 可能被拦，静默降级
-      try { window.open(panelUrl(), "_blank", "noopener"); } catch (e) { /* 忽略 */ }
-    });
+    if (hint) hint.textContent = "正在打开本机面板…";
   }
 
   function fallbackCopy(text) {
@@ -64,38 +57,48 @@
     } catch (e) { /* 忽略 */ }
   }
 
-  function consumeHost(mp) {
-    if (!mp || typeof mp !== "object") return;
+  function wireButtons(url) {
+    var copy = $("deCopy");
+    if (copy) copy.addEventListener("click", function () { fallbackCopy(url); copy.textContent = "已复制"; });
+  }
+
+  function consumeHost(mp, then) {
     try {
-      var t = typeof mp.theme === "function" ? mp.theme() : mp.theme;
-      if (t != null) applyTheme(t);
-    } catch (e) { /* 忽略 */ }
-    try { if (typeof mp.onTheme === "function") mp.onTheme(applyTheme); } catch (e) { /* 忽略 */ }
-    try {
-      if (mp.options && typeof mp.options.get === "function") {
+      if (mp && mp.options && typeof mp.options.get === "function") {
         Promise.resolve(mp.options.get()).then(function (opts) {
-          if (opts && typeof opts === "object") {
-            var p = opts.panelPort;
-            if (p != null && String(p).trim()) panelPort = String(p).trim();
-          }
-          render();
-        }, function () { render(); });
-      } else { render(); }
-    } catch (e) { render(); }
+          var p = opts && opts.panelPort;
+          if (p != null && String(p).trim()) panelPort = String(p).trim();
+          then();
+        }, then);
+        return;
+      }
+    } catch (e) { /* 忽略 */ }
+    then();
   }
 
   function boot() {
-    render();
-    wireButtons();
+    var mp = null;
+    try { mp = window.magpie; } catch (e) { mp = null; }
+    var settled = false;
+    function go() {
+      if (settled) return;
+      settled = true;
+      var url = panelUrl(mp);
+      render(url);
+      wireButtons(url);
+      // 让卡片先画出来，再整帧跳转到面板
+      setTimeout(function () {
+        try { location.replace(url); } catch (e) { /* 忽略，卡片仍显示地址 */ }
+      }, 300);
+    }
     try {
-      var mp = window.magpie;
-      if (mp) {
-        try { if (typeof mp.ready === "function") mp.ready(function () { consumeHost(mp); }); else consumeHost(mp); }
-        catch (e) { consumeHost(mp); }
-        // 若 ready 回调未触发，也兜底消费一次
-        setTimeout(function () { consumeHost(mp); }, 300);
+      if (mp && mp.ready && typeof mp.ready.then === "function") {
+        mp.ready.then(function () { consumeHost(mp, go); }, function () { consumeHost(mp, go); });
+        setTimeout(function () { consumeHost(mp, go); }, 1200); // ready 一直不来也不卡住
+        return;
       }
     } catch (e) { /* 忽略 */ }
+    consumeHost(mp, go);
   }
 
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", boot);
