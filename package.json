@@ -1,6 +1,6 @@
 {
   "name": "magpie-doubao-egg",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "豆包工作（Doubao Work）Magpie 供应商插件 · 安卓适配版。原作者 ksmord（https://github.com/ksmord/magpie-doubao-egg），本仓库为其安卓/Termux+proot 适配分支：内嵌原生网关、多账号、每日签到、OpenAI 兼容接口。",
   "type": "module",
   "main": "./index.mjs",
