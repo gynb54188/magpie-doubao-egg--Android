@@ -1,7 +1,7 @@
 {
   "name": "magpie-doubao-egg",
   "version": "0.1.1",
-  "description": "豆包工作（Doubao Work）Magpie 供应商插件 · 安卓版。原作者 ksmord（https://github.com/ksmord/magpie-doubao-egg），本仓库为其安卓/Termux+proot 适配分支：内嵌原生网关、多账号、每日签到、OpenAI 兼容接口。",
+  "description": "豆包工作（Doubao Work）Magpie 供应商插件 · 安卓适配版。原作者 ksmord（https://github.com/ksmord/magpie-doubao-egg），本仓库为其安卓/Termux+proot 适配分支：内嵌原生网关、多账号、每日签到、OpenAI 兼容接口。",
   "type": "module",
   "main": "./index.mjs",
   "exports": {
@@ -70,11 +70,11 @@
   },
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/gynb54188/magpie-doubao-egg.git"
+    "url": "git+https://github.com/gynb54188/magpie-doubao-egg--Android.git"
   },
-  "homepage": "https://github.com/gynb54188/magpie-doubao-egg#readme",
+  "homepage": "https://github.com/gynb54188/magpie-doubao-egg--Android#readme",
   "bugs": {
-    "url": "https://github.com/gynb54188/magpie-doubao-egg/issues"
+    "url": "https://github.com/gynb54188/magpie-doubao-egg--Android/issues"
   },
   "scripts": {
     "test": "node --test --test-isolation=none test/*.test.mjs",
