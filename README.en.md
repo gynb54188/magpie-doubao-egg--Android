@@ -17,7 +17,7 @@ Packages the native gateway of **Doubao Work** as a **Magpie provider plugin**: 
 ## Install
 
 ```sh
-magpie plugin add github:gynb54188/magpie-doubao-egg
+magpie plugin add github:gynb54188/magpie-doubao-egg--Android
 ```
 
 Then add the **Doubao Work Egg (Android)** provider in Magpie. The provider page only mounts the provider: it has **no account entry point** and **no key field** (`auth.methods` is `keyless`; the host reads accounts from the panel).
@@ -91,7 +91,7 @@ The plugin probes `$PREFIX/bin/chromium-browser`, `/usr/bin/chromium` and simila
 
 ## Headless deployment (no GUI required)
 
-1. Install: `magpie plugin add github:gynb54188/magpie-doubao-egg`, add the **Doubao Work Egg (Android)** provider in Magpie.
+1. Install: `magpie plugin add github:gynb54188/magpie-doubao-egg--Android`, add the **Doubao Work Egg (Android)** provider in Magpie.
 2. Open the panel: **`http://127.0.0.1:43862`** — all accounts are managed there.
 3. Add accounts: log in on the “Accounts” tab, or export `doubao-accounts-*.json` elsewhere and `POST /api/backup/preview` → `POST /api/backup/import`.
 4. Direct gateway (optional): only when bypassing Magpie and calling `http://127.0.0.1:43861/v1`, issue an `sk-de-` key on the “Keys” tab.
