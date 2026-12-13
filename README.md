@@ -17,7 +17,7 @@
 ## 安装
 
 ```sh
-magpie plugin add github:gynb54188/magpie-doubao-egg
+magpie plugin add github:gynb54188/magpie-doubao-egg--Android
 ```
 
 然后在 Magpie 里添加 **Doubao Work Egg (Android)** 供应商。供应商页只负责挂上这个 provider，**不提供账号添加**，也不需要填 Key：`auth.methods` 是 `keyless`，宿主直接读取面板里的账号。
@@ -95,7 +95,7 @@ chromium --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage \
 
 ## 免客户端部署（无图形界面也可）
 
-1. 装插件：`magpie plugin add github:gynb54188/magpie-doubao-egg`，在 Magpie 添加 **Doubao Work Egg (Android)** 供应商（供应商页不填 Key、不加账号）。
+1. 装插件：`magpie plugin add github:gynb54188/magpie-doubao-egg--Android`，在 Magpie 添加 **Doubao Work Egg (Android)** 供应商（供应商页不填 Key、不加账号）。
 2. 开面板：浏览器打开 **`http://127.0.0.1:43862`**，账号全部在这里加。
 3. 补账号：有浏览器时在「账号」页登录；无图形界面时在别的机器导出 `doubao-accounts-*.json`，再 `POST /api/backup/preview` 取 `token` → `POST /api/backup/import` 提交。
 4. 直连网关（可选）：绕开 Magpie 直接调 `http://127.0.0.1:43861/v1` 时，才在「密钥」页签 `sk-de-` Key 放进 `Authorization`。
@@ -131,7 +131,7 @@ node test/smoke-plugin.test.mjs   # 端到端冒烟：真起网关真发请求
 <!-- REUSE-IgnoreStart -->
 - 每个源文件带 `SPDX-FileCopyrightText` / `SPDX-License-Identifier: AGPL-3.0-only` 头；不可注释文件用同名 `.license` 伴生。
 <!-- REUSE-IgnoreEnd -->
-- **§13 远程网络交互**：把修改版作为网络服务对外提供时，须向远程使用者显著提供获取 Corresponding Source 的途径。本仓库面板内置入口读 `DW_SOURCE_URL`，未设时回落到 `package.json.repository`。
+- **§13 远程网络交互**：把适配版作为网络服务对外提供时，须向远程使用者显著提供获取 Corresponding Source 的途径。本仓库面板内置入口读 `DW_SOURCE_URL`，未设时回落到 `package.json.repository`。
 
 ## 来源
 
