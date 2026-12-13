@@ -10,6 +10,9 @@ import {browserCheckin} from './checkin-browser.mjs';
 import {onFailure,restore,routable} from './account-state.mjs';
 
 const fail=(status,message,type)=>Object.assign(new Error(message),{status,type});
+// 签到不可用（未装 chromium）时的提示：把安装位置与自测命令直接写进文案，
+// 否则用户容易在 Termux 本体装（插件在 proot 内，看不见）而反复撞同一面墙。
+const UNavailable_HINT='未找到 chromium，无法进行浏览器签到。请在 proot 容器内（不是 Termux）执行：apt install -y chromium，然后自测：chromium --headless=new --no-sandbox --dump-dom https://example.com（能输出 HTML 即可用；可用 DW_CHROME_BIN 指定路径）。';
 // 分项额度全部用尽才算耗尽；任一窗口还有余量就继续参与路由。
 const quotaExhausted=windows=>{
  if(!Array.isArray(windows)||!windows.length)return false;
@@ -128,9 +131,6 @@ const COOLDOWN_MS=2000;
  const exposed=(a,scheduler)=>{
   const attempt=scheduler.attempted[a.id],today=attempt?.day===date().day;
   return {id:a.id,name:a.alias||a.name,sourceName:a.name,alias:a.alias,
-   // identity 是上游 /passport/account/info/v2/ 给的账号 ID，也正是宿主 plugin-auth.json
-   // 里每条 doubaoegg 记录存的 accountId。之前这里只输出 imported:!a.identity，
-   // 结果宿主拿 accountId 来对账时对不上任何账号，只能静默退回第一条。
    identity:a.identity||'',
    enabled:a.enabled,auto:a.auto,
    available:!quarantined.has(a.id)&&(a.state==='ready'||a.state==='rate_limited'),imported:!a.identity,routable:ready(a),state:a.state,
@@ -140,14 +140,11 @@ const COOLDOWN_MS=2000;
    plan:a.plan||'',quota:a.quota||[],quotaState:a.quotaState||'unknown',models:a.models||[],exhausted:a.exhausted===true};
  };
  const allModels=(accounts=store.snapshot().accounts)=>cleanModels(accounts.filter(a=>a.enabled).flatMap(a=>a.models||[]));
- // 放行的模型 = 清单与用户选择取交集；没选过（空数组）= 放行全部。
- // 这样 Magpie 侧看到的 /v1/models 直接受面板选择影响，路由归属仍交给 Magpie。
  const catalog=(accounts=store.snapshot().accounts,selected=store.snapshot().selectedModels)=>
   filteredModels(allModels(accounts),selected);
  const classify=e=>normalizeProviderError(e,{httpStatus:e?.status||502});
  async function failed(account,error,requestId,{retest=false}={}){
   const e=classify(error);
-  // 上游 5xx / 连接断开这类没有改账号状态的瞬时失败，标出来供换号重试。
   if(error?.transient===true&&!e.state)e.transient=true;
   if(e.state){
    quarantined.add(account.id);
@@ -171,11 +168,9 @@ const COOLDOWN_MS=2000;
   const existing=store.snapshot().accounts;
   const target=expectedId?find(existing,expectedId):existing.find(a=>a.identity===identity);
   if(target?.identity&&target.identity!==identity)throw fail(409,'登录的账号与所选账号不同。');
-  // Identity alone must not clear a chat challenge or trigger extra requests on a paused account.
   if(target?.state!=='needs_verification'&&!target?.verificationRestored&&(client.modelCatalog||client.models)){
    try{
     if(client.modelCatalog){
-     // 带倍率的目录：同时落模型 ID 与每个模型的倍率元数据
      const rows=(await client.modelCatalog(session,{signal})).filter(r=>modelId(r?.id));
      models=cleanModels(rows.map(r=>r.id));
      const keep=new Set(models);
@@ -221,7 +216,6 @@ const COOLDOWN_MS=2000;
   const result={total:rows.length,added:0,updated:0,skipped:0,failed:0};
   for(const a of rows){
    const existing=d.accounts.find(b=>b.id===a.id);
-   // A file does not prove identity. Never replace a verified session with an unverified backup.
    if(existing&&(duplicates==='skip'||existing.identity||busy.has(a.id))){result.skipped++;continue;}
    if(!existing&&d.accounts.length>=200){result.failed++;continue;}
    const row={...a,epoch:randomUUID(),state:'needs_login',models:[]};
@@ -268,12 +262,9 @@ const COOLDOWN_MS=2000;
   });
   return {ok:true,id};
  }
- // 重新拉一次模型目录，把倍率写进库：旧账号在加 modelMeta 之前导入过，倍率为空，
-// 需要一次显式刷新才看得到真实倍率。
 async function refreshCatalog(id,{signal}={}){
   if(!client.modelCatalog&&!client.models)throw fail(503,'模型目录尚未接入。');
   const a=find(store.snapshot().accounts,id);
-  // 读目录是只读操作，不消耗对话额度，也不解除验证状态；只在真上游已判定需验证时拦住。
   if(a.state==='needs_verification')throw fail(409,'该账号需先在豆包官网完成人工验证，再刷新目录。');
   if(busy.has(id))throw fail(409,'该账号正在处理另一请求。');
   let models,meta={};
@@ -294,8 +285,6 @@ async function refreshCatalog(id,{signal}={}){
    return {ok:true,models:models.length,rated:Object.values(meta).filter(m=>m.rate!==null).length};
   });
  }
- // 设置放行清单：selected 必须落在当前可用模型内；传空数组 = 放行全部。
- // 只影响 /v1/models 与选路前的模型白名单，路由归属仍由 Magpie 决定。
  function setSelected(models){
   if(!Array.isArray(models)||models.length>100||models.some(m=>!modelId(m)))throw fail(400,'模型选择需为有效的模型 ID 列表。');
   const available=new Set(allModels());
@@ -317,16 +306,13 @@ async function refreshCatalog(id,{signal}={}){
   }catch(e){throw await failed(a,e,randomUUID());}finally{busy.delete(id);}
  }
  async function checkin(id,trigger='manual',{signal}={}){
-  // 签到已切到浏览器路径：client.checkin（协议签到）不再是必需项。
   if(!client.checkin&&typeof checkinImpl!=='function')throw fail(503,'签到尚未接入。');
   const state=store.snapshot(),a=find(state.accounts,id),{day,time}=date(),old=state.scheduler.attempted[id];
   if(!ready(a))throw fail(409,'该账号目前未就绪，签到已暂停。');
   if(busy.has(id))throw fail(409,'该账号正在处理另一请求。');
   if(trigger==='schedule'&&(!state.scheduler.enabled||!a.auto||time<state.scheduler.time||old?.day===day))return {status:'skipped',message:'当前无需自动签到。'};
   if(old?.day===day&&['done','claimed'].includes(old.status))return {status:'done',message:'今日已签到。'};
-  // 账号异常 = 自动复查已用尽且仍未确认。此后只接受手动触发。
   const manualRetry=trigger==='manual'&&old?.day===day&&old.status==='abnormal';
-  // recheck 是纯复查：绝不重复 claim，只读 detail 看豆包是否已落账。
   const queryOnly=!manualRetry&&(trigger==='recheck'||(old?.day===day&&old.reserved===true));
   busy.add(id);
   try{
@@ -334,21 +320,17 @@ async function refreshCatalog(id,{signal}={}){
     const prev=d.scheduler.attempted[id],sameDay=prev?.day===day;
     d.scheduler.attempted=Object.fromEntries(Object.entries(d.scheduler.attempted).filter(([,v])=>v.day===day));
     d.scheduler.attempted[id]={day,at:now(),status:'submitting',reserved:queryOnly,
-     // 复查次数按自然日累计，跨重启保留，用于「只自动复查一次」的判定。
      rechecks:sameDay&&!manualRetry?Number(prev?.rechecks)||0:0,
      ...(sameDay&&prev?.claimedToday===true?{claimedToday:true}:{})};
    });
    let status;
    try{
 const result=await browserCheckin(a.session,{signal,queryOnly,chromium:chromeBin,impl:checkinImpl,async reserve(){
-       // recheck 只复查，绝不发起新的领取。
        if(trigger==='recheck')throw fail(409,'复查中，不重复领取。');
        if(date().day!==day)throw fail(409,'领取日期已变化，请重新签到。');
       await store.mutate(d=>{
        const x=d.scheduler.attempted[id],current=find(d.accounts,id);
        if(x?.day!==day||!ready(current)||date().day!==day)throw fail(409,'签到状态已变化。');
-// 同一自然日内只允许一次真实领取；已 reserved 的重复点击走纯查询，不再二次 claim。
-        // 例外：账号异常后的手动重试由用户显式发起，允许重新领取一次。
         if(x.claimedToday===true&&!manualRetry)throw fail(409,'今日已提交过领取，正在复查结果。');
        x.reserved=true;x.claimedToday=true;
       });
@@ -356,12 +338,8 @@ const result=await browserCheckin(a.session,{signal,queryOnly,chromium:chromeBin
 status=['claimed','done','inactive','ineligible','pending','failed','auth','unavailable','error'].includes(result?.status)?result.status:'unknown';
     }catch(e){
      const n=await failed(a,e,randomUUID());
-     // 复查失败不代表状态变化：保持 pending 等下一轮，不把账号打成 unknown。
      status=trigger==='recheck'?'pending':(n.state==='needs_verification'?'captcha':'unknown');
     }
-// 自动复查只给一次机会：复查后仍未确认落账 → 标记账号异常，调度器当日不再尝试。
-     // 手动重试若仍未确认，同样收敛为异常，避免无限循环。
-     // 计数口径：本次复查也算一次，达上限即异常（旧口径用复查前值，需两轮才触发，已修）。
      const used=trigger==='recheck'?(Number(old?.rechecks)||0)+1:(Number(old?.rechecks)||0);
      if(status==='pending'&&(trigger==='recheck'||manualRetry)&&used>=RECHECK_LIMIT)status='abnormal';
      await store.mutate(d=>{
@@ -371,7 +349,7 @@ status=['claimed','done','inactive','ineligible','pending','failed','auth','unav
       if(trigger!=='recheck')d.records.unshift({name:a.alias||a.name,at:now(),source:trigger,outcome:status});
       d.records=d.records.slice(0,60);
      });
-   return {status,message:{done:'今日签到已由豆包确认。',claimed:'签到成功，已回查确认。',inactive:'此账号当前没有每日签到活动。',ineligible:'今日任务尚未满足领取条件。',pending:'领取结果待确认，稍后自动复查一次。',abnormal:'复查仍未确认，已标记账号异常；自动任务已停止，请手动重试。',captcha:'需要在豆包官网完成验证，已暂停该账号。',failed:'签到未完成，请查看面板记录。',auth:'登录 Cookie 已失效，请重新导入。',unavailable:'未找到 chromium，无法进行浏览器签到。',error:'签到执行出错，请查看面板记录。',unknown:'结果待核对。'}[status]};
+   return {status,message:{done:'今日签到已由豆包确认。',claimed:'签到成功，已回查确认。',inactive:'此账号当前没有每日签到活动。',ineligible:'今日任务尚未满足领取条件。',pending:'领取结果待确认，稍后自动复查一次。',abnormal:'复查仍未确认，已标记账号异常；自动任务已停止，请手动重试。',captcha:'需要在豆包官网完成验证，已暂停该账号。',failed:'签到未完成，请查看面板记录。',auth:'登录 Cookie 已失效，请重新导入。',unavailable:UNavailable_HINT,error:'签到执行出错，请查看面板记录。',unknown:'结果待核对。'}[status]};
   }finally{busy.delete(id);}
  }
 async function tick({signal}={}){
@@ -383,14 +361,10 @@ async function tick({signal}={}){
      if(closed||signal?.aborted)break;
      if(busy.has(a.id)||!ready(a))continue;
      const tried=s.scheduler.attempted[a.id];
-     // 自动签到：仅在计划开启、到点、今日未尝试时触发。
      if(a.auto&&s.scheduler.enabled&&time>=s.scheduler.time&&tried?.day!==day){
       await checkin(a.id,'schedule',{signal}).catch(()=>{});
       continue;
      }
-     // 领取结果在豆包侧异步确认：pending 的号自动复查一次，落账即转 done。
-     // 这条不受「每日计划」开关限制——手动签到的号同样需要复查。
-     // 复查次数用尽或已判异常后不再自动尝试，只能由用户手动触发。
      const claimable=tried?.claimedToday===true||tried?.reserved===true;
      const rechecks=Number(tried?.rechecks)||0;
      if(tried?.day===day&&tried.status==='pending'&&claimable&&rechecks<RECHECK_LIMIT&&now()-(tried.at||0)>=RECHECK_MS){
@@ -426,12 +400,10 @@ async function tick({signal}={}){
     if(retest)await store.mutate(d=>{
      const x=find(d.accounts,a.id);
      if(!x.verificationRestored||x.epoch!==a.epoch||!x.enabled)throw fail(409,'验证复测状态已变化。');
-     // Reserve before sending. Interrupted/crashed probes remain paused.
      x.verificationRestored=false;x.state='needs_verification';
     });
     for await(const delta of client.chat(a.session,body,{signal,firstByteMs,stallMs})){
      signal?.throwIfAborted();
-     // P3：usage 不占 produced，不影响空响判定；它是计登而非正文。
      if(delta?.usage&&typeof delta.usage==='object')yield {usage:delta.usage};
      if(typeof delta?.content==='string'&&delta.content){produced=true;yield {content:delta.content};}
      else if(typeof delta?.reasoning_content==='string'&&delta.reasoning_content)yield {reasoning_content:delta.reasoning_content};
@@ -442,8 +414,6 @@ async function tick({signal}={}){
    }catch(e){
     if(signal?.aborted)throw e;
     const n=await failed(a,e,requestId,{retest});
-    // 只标记「瞬时 + 尚未吐出任何正文」为可换号；已输出只能原样报错，不重发。
-    // state 为空 = 瞬时失败，没有改动账号状态，可以换号重发；state 非空 = 需人工处理。
     n.switchable=(n.retryable===true||n.transient===true)&&!produced&&!n.state;
     throw n;
    }finally{busy.delete(a.id);}
@@ -451,13 +421,11 @@ async function tick({signal}={}){
  }
  async function* chat(body,{signal,requestId,id,retest=false}={}){
   if(closed||!client.chat)throw fail(503,'豆包工作转发尚未就绪。','upstream_unavailable');
-  // 128k 硬闸：服务层再兜一次，绕过 HTTP 解析也不放超限请求进上游。
   const estimated=estimateMessages(Array.isArray(body?.messages)?body.messages:[]);
   if(estimated>CONTEXT_LIMIT)throw fail(400,'上下文约 '+estimated+' tokens，超过豆包 128k（131072）上限，请精简历史或清空会话。','context_length_exceeded');
   if(retest){const a=select(body.model,{id,retest});yield* (await runOn(a,{body,signal,requestId,retest})).stream();return;}
   const tried=[];
   let last=null;
-  // 请求级首字预算：所有换号轮次共用，每轮取「剩余量」，用完就直接报最后一错，不再新开 90s。
   const budgetStart=now(),budgetDeadline=budgetStart+firstByteBudgetMs;
   const stallDeadline=budgetStart+stallBudgetMs;
   for(let round=0;round<FAILOVER_LIMIT;round++){
@@ -466,10 +434,8 @@ async function tick({signal}={}){
    catch(e){if(last&&!signal?.aborted)throw last;throw e;}
    tried.push(a.id);
    try{
-    // 剩余预算不够一个最小可用窗口时，不再开新号（否则又白等一个满额预算）。
     const remaining=budgetDeadline-now();
     if(remaining<=0)throw last||fail(504,'豆包工作首字预算已耗尽。','first_byte_budget_exhausted');
-    // 停滞剩余量同理收窄：只剩几十毫秒时不再新开一个满额停滞窗口。
     const stallRemaining=Math.max(1,Math.min(remaining,stallDeadline-now()));
     yield* (await runOn(a,{body,signal,requestId,retest:false,firstByteMs:remaining,stallMs:stallRemaining})).stream();
     return;
@@ -477,11 +443,7 @@ async function tick({signal}={}){
     if(signal?.aborted)throw e;
     if(e?.switchable!==true)throw e;
     last=e;
-    // 给刚失败的号挂冷却，别让它在下一轮又被选中。
-    // 与 ready() 的 now() 同源：混用 Date.now() 会让冷却在注入时钟下失效或永锁。
     cooldown.set(a.id,now()+COOLDOWN_MS);
-    // 瞬时失败：停一拍再换下一个号，避免同一个瞬间又撞上同一类抖动。
-    // round 从 0 起，用 (round+1) 保证第一次换号前也有停顿；否则「停一拍」只是注释。
     await new Promise(r=>setTimeout(r,FAILOVER_DELAY_MS*(round+1)));
    }
   }
@@ -502,7 +464,6 @@ async function tick({signal}={}){
    const d=store.snapshot(),{enabled,time}=d.scheduler;
    const all=allModels(d.accounts);
    const models=filteredModels(all,d.selectedModels);
-   // 倍率按模型聚合：同一模型在不同账号下取最先写下的非空值，冲突时保留最小值。
    const meta={};
    for(const a of d.accounts){if(!a.enabled)continue;for(const [id,m] of Object.entries(a.modelMeta||{})){
     if(!all.includes(id))continue;
@@ -511,7 +472,6 @@ async function tick({signal}={}){
     else if(rate!==null&&(meta[id].rate===null||rate<meta[id].rate))meta[id].rate=rate;
     meta[id].accounts++;
    }}
-   // 明细按全量清单生成，再按放行清单裁掉未选中的：界面既要知道有哪些，也要知道放不放行。
    const details=all.map(id=>({...meta[id]||{id,rate:null,rateText:'',accounts:0},context:Number.isFinite(meta[id]?.context)?meta[id].context:CONTEXT_LIMIT,output:Number.isFinite(meta[id]?.output)?meta[id].output:16384,selected:!d.selectedModels?.length||models.includes(id)}));
    return {accounts:d.accounts.map(a=>exposed(a,d.scheduler)),models,selectedModels:d.selectedModels||[],allModels:all,
     modelDetails:details,records:d.records,scheduler:{enabled,time},
