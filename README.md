@@ -1,6 +1,6 @@
 <!-- SPDX-FileCopyrightText: 2026 magpie-doubao-egg contributors -->
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
-# magpie-doubao-egg
+# magpie-doubao-egg（安卓二改）
 
 <img src="./assets/icon.svg" width="96" align="right" alt="magpie-doubao-egg" />
 
@@ -8,27 +8,55 @@
 
 **自包含：无 sidecar、无外部服务、无 npm 运行依赖。** 装进 Magpie 就能用。
 
+> **本仓库是二改分支**：原作者 **ksmord**，[`ksmord/magpie-doubao-egg`](https://github.com/ksmord/magpie-doubao-egg)。本仓库只做安卓（Termux + proot + Magpie）适配，许可沿用 AGPL-3.0-only。非安卓需求请优先用上游。差异清单见 [**UPSTREAM.md**](UPSTREAM.md)。
+>
 > 独立第三方项目，非豆包官方产品，与豆包及其运营方无隶属、代理或合作关系。
+
+## 安卓（Termux + proot）部署
+
+手机上跑 Magpie + 本插件，完整教程与踩坑记录都在文档里，**这一步只能看文档，README 不放整套命令**：
+
+| 文档 | 内容 |
+| --- | --- |
+| [**docs/deploy-termux.md**](docs/deploy-termux.md) | 从零部署：建 proot 容器 → 装 Bun → 装 Chromium → 装插件 → 加账号 → 签到 |
+| [**docs/troubleshooting-android.md**](docs/troubleshooting-android.md) | 10 类实测故障：面板白屏、两个登录入口不显示、`dpkg was interrupted`、缺 chromium 等 |
+| [**docs/backlog.md**](docs/backlog.md) | 已知问题与待办（GitHub Issues 未启用时用它跟踪） |
+| [**UPSTREAM.md**](UPSTREAM.md) | 原作者、许可、二改差异表 |
+
+四条硬规矩（不遵守会直接卡住，教程里有详解）：
+
+1. **插件跑在 proot 容器里，不是 Termux**。`apt`、Bun、Chromium 全部装在容器内，Termux 里装的对插件无效。
+2. **Bun 只能装在容器内**（只发 glibc 构建，Termux 是 bionic），路径 `/root/.bun/bin/bun`，不在 PATH。
+3. **签到必须在容器内装 chromium**（`apt install -y chromium`），豆包签到要靠页面自身签名 `a_bogus`，裸 HTTP 发不出来。
+4. **改完必须完全结束 Magpie 进程再开**（宿主常驻、不热加载，且有 install-cache）。
 
 ## 安装
 
 ```sh
-magpie plugin add github:ksmord/magpie-doubao-egg
+magpie plugin add github:gynb54188/magpie-doubao-egg
 ```
 
-然后在 Magpie 里添加 **Doubao Work Egg** 供应商。供应商页只负责挂上这个 provider，**不提供账号添加**，也不需要填 Key：`auth.methods` 是 `keyless`，宿主直接读取面板里的账号。
+然后在 Magpie 里添加 **Doubao Work Egg (Android fork)** 供应商。供应商页只负责挂上这个 provider，**不提供账号添加**，也不需要填 Key：`auth.methods` 是 `keyless`，宿主直接读取面板里的账号。
 
 账号一律在插件面板 **`http://127.0.0.1:43862`** 的「账号」页添加（浏览器登录或粘贴 Cookie）。若用独立网关直接连 `http://127.0.0.1:43861/v1` 绕过 Magpie，才需要在面板「密钥」页签发一把 `sk-de-` 开头的 Key。
 
-### 手机端签到前置（Termux）
+### 签到前置：容器内的 chromium
 
-「每日签到」是**真实打开豆包活动页、点「每日签到」卡片**领取额度（复现电脑版客户端行为）。因此**安卓手机部署需要系统 chromium**（纯 HTTP 无法复现活动页的 `a_bogus` 签名）：
+「每日签到」是**真实打开豆包活动页、点「每日签到」卡片**领取额度（复现电脑版客户端行为）。因此签到需要**可执行的无头 chromium**（纯 HTTP 无法复现活动页的 `a_bogus` 签名）：
 
 ```sh
-pkg install -y chromium
+# 在 proot 容器内（root@localhost:~#），不是在 Termux
+apt install -y chromium
+which chromium   # 必须是 /usr/bin/chromium
+
+# 自测：能吐出 HTML 才真的可用
+chromium --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage \
+  --dump-dom https://example.com | head -3
 ```
 
-插件会自动探测 `$PREFIX/bin/chromium-browser`；也可用环境变量 `DW_CHROME_BIN=/path/to/chromium` 指定。签到在每次触发时临时启一个无头 chromium，用完即关，不常驻。未装 chromium 时签到会返回 `unavailable`，其余功能（模型转发、额度查询）不受影响。
+插件自动探测 `$PREFIX/bin/chromium-browser`、`/usr/bin/chromium` 等路径；也可用环境变量 `DW_CHROME_BIN=/path/to/chromium` 指定。签到每次临时启一个无头 chromium，用完即关，不常驻。未装 chromium 时签到返回 `unavailable`，其余功能（模型转发、额度查询）不受影响。
+
+> 踩坑提醒：在 **Termux 本体**执行 `pkg install chromium` 对插件无效——插件在 proot 内看不到 `/data/data/com.termux/...`。
 
 > 原理：活动页 `async/pc_agent-explore_page.js` 中 `DailyCheckIn({scene: campaignGroupCode})`，`campaignGroupCode="pc_incentive_task_mvp_v3"`，成功判据 `data.checked_in === true`。请求必须由页面自身 API 层发出才带签名，因此走浏览器点击而非直连接口。
 >
@@ -61,18 +89,18 @@ pkg install -y chromium
 | OpenAI 兼容 | `GET /v1/models`、`POST /v1/chat/completions`，SSE 流式透传 |
 | 管理面板 | `public/` 完整面板由内嵌 `panelServer` 在独立端口（默认 43862）提供；`page/` 是 magpie 沙箱入口卡，只显示面板地址供手动打开 |
 | 云端部署 | 面板默认只监听 `127.0.0.1`。远程访问需反代终止 TLS 并注入 `Host` / `Origin` / `X-Doubao-Egg-Token`，详见 [`docs/cloud-deploy.md`](docs/cloud-deploy.md) |
-| 零依赖 | 纯 Node ≥22 标准库，无 npm 运行依赖（**签到额外需要系统 chromium，见下**） |
+| 零依赖 | 纯 Node ≥22 标准库，无 npm 运行依赖（**签到额外需要系统 chromium，见上**） |
 
 ## 免客户端部署（无图形界面也可）
 
 不需要装豆包客户端，也不需要桌面环境：
 
-1. 装插件：`magpie plugin add github:ksmord/magpie-doubao-egg`，在 Magpie 添加 **Doubao Work Egg** 供应商（供应商页不填 Key、不加账号）。
+1. 装插件：`magpie plugin add github:gynb54188/magpie-doubao-egg`，在 Magpie 添加 **Doubao Work Egg (Android fork)** 供应商（供应商页不填 Key、不加账号）。
 2. 开面板：浏览器打开 **`http://127.0.0.1:43862`**，账号全部在这里加。
 3. 补账号：有浏览器时在「账号」页登录；无图形界面时在别的机器导出 `doubao-accounts-*.json`，再 `POST /api/backup/preview` 取 `token` → `POST /api/backup/import` 提交。
 4. 直连网关（可选）：绕开 Magpie 直接调 `http://127.0.0.1:43861/v1` 时，才在「密钥」页签 `sk-de-` Key 放进 `Authorization`。
 5. 只转发模型：到此为止，Node ≥22 足够。
-6. 要自动签到：加装系统 chromium（`pkg install -y chromium` 或 `DW_CHROME_BIN`），并保持网关进程常驻（调度器 25 秒 tick，默认 `09:30` Asia/Shanghai）。
+6. 要自动签到：在 **proot 容器内** `apt install -y chromium`（或 `DW_CHROME_BIN` 指路径），并保持网关进程常驻（调度器 25 秒 tick，默认 `09:30` Asia/Shanghai）。安卓完整步骤见 [`docs/deploy-termux.md`](docs/deploy-termux.md)。
 
 完整运行手册见 [`agent.md`](agent.md)。
 
@@ -97,7 +125,7 @@ node test/smoke-plugin.test.mjs   # 端到端冒烟：真起网关真发请求
 
 ## 许可
 
-本仓库以 **AGPL-3.0-only**（GNU Affero General Public License v3.0，仅此版本）发布，SPDX 标识 `AGPL-3.0-only`。
+本仓库以 **AGPL-3.0-only**（GNU Affero General Public License v3.0，仅此版本）发布，SPDX 标识 `AGPL-3.0-only`。许可与原作保持一致。
 
 - 正文：`LICENSE`，同版副本 `LICENSES/AGPL-3.0-only.txt`，sha256 `0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0`。
 <!-- REUSE-IgnoreStart -->
@@ -105,3 +133,7 @@ node test/smoke-plugin.test.mjs   # 端到端冒烟：真起网关真发请求
 <!-- REUSE-IgnoreEnd -->
 - **§13 远程网络交互**：若你把修改版作为网络服务对外提供，须向所有远程使用者显著提供获取该版本 Corresponding Source 的途径。本仓库面板内置入口读环境变量 `DW_SOURCE_URL`，未设时回落到 `package.json.repository`。
 - 想要 `or-later` 语义请自行 fork 并把标识改为 `AGPL-3.0-or-later`；本仓库不授权后续版本。
+
+## 来源
+
+原作者 **ksmord**，上游仓库 [`ksmord/magpie-doubao-egg`](https://github.com/ksmord/magpie-doubao-egg)。本仓库为安卓适配二改分支，差异清单与再分发要求见 [**UPSTREAM.md**](UPSTREAM.md)。
