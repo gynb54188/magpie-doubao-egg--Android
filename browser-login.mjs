@@ -16,17 +16,27 @@ const failure=(status,message)=>Object.assign(new Error(message),{status});
 const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
 // Android：用 am start 唤起系统默认浏览器（没有默认浏览器时系统会弹选择器，这由用户决定）。
 // 失败不抛错，交由调用方降级为「手动打开 + 粘贴 Cookie」。
-// 面板可能跑在 proot 的 Ubuntu rootfs 里，此时 process.platform 是 'linux' 而不是 'android'。
-// 因此平台判定不能只看 process.platform，还要看宿主桥接目录是否可用。
+// 面板可能跑在 proot 的 Ubuntu/Debian rootfs 里，此时 process.platform 是 'linux' 而不是 'android'。
+// 因此平台判定不能只看 process.platform，要用多指纹。
 const BRIDGE_DIR=process.env.DW_BROWSER_BRIDGE||'/repo';
 const REQUEST_FILE=join(BRIDGE_DIR,'.browser_request');
 const RESULT_FILE=join(BRIDGE_DIR,'.browser_result');
+const readQuiet=p=>{try{return readFileSync(p,'utf8');}catch{return '';}};
+const existsQuiet=p=>{try{return existsSync(p);}catch{return false;}};
 export function isAndroidHost(platform=process.platform,env=process.env){
  if(platform==='android')return true;
- // proot 内：platform 是 'linux'，根被换成 Ubuntu rootfs，/system/bin 不可见；
- // 但 /proc/1/cmdline 仍是宿主 init，这是最可靠的 Android 指纹。
  if(platform!=='linux')return false;
- try{return existsSync('/proc/1/cmdline')&&readFileSync('/proc/1/cmdline','utf8').includes('/system/bin/init');}catch{return false;}
+ // ① 宿主 init：最直接的指纹
+ if(readQuiet('/proc/1/cmdline').includes('/system/bin/init'))return true;
+ // ② proot 靠 ptrace 接管进程，TracerPid 非 0；部分 ROM 在 proot 内看不到 ①，这一条能补上
+ const tracer=(readQuiet('/proc/self/status').match(/^TracerPid:\s*(\d+)/m)||[])[1];
+ if(tracer&&tracer!=='0')return true;
+ // ③ 内核指纹：安卓内核常带 android / -gki / -android 标记
+ const kernel=(readQuiet('/proc/version')+' '+readQuiet('/proc/sys/kernel/osrelease')).toLowerCase();
+ if(/android|-gki|gki2/.test(kernel))return true;
+ // ④ 安卓特有路径：proot 里通常看不到 /system，但 termux 目录一般被绑进来
+ for(const p of ['/system/build.prop','/system/bin/app_process64','/data/data/com.termux'])if(existsQuiet(p))return true;
+ return false;
 }
 // Termux 本体内唤起：三条 am 路径的身份完全不同（全部实测）。
 // 1) /system/bin/am start  -> SecurityException: package=com.android.shell does not belong to uid=10353
