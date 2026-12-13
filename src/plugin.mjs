@@ -449,7 +449,15 @@ export const DoubaoEggPlugin = async (input = {}, options = {}) => {
           // 宿主只在 type=api 且 keyless=true 且 authorize 是函数时才不显示 Key 输入框。
           // 三者缺一，UI 就会弹出那个填了也没用的输入框。
           keyless: true,
-          authorize: async () => ({ key: "public" }),
+          // P11 [2026-12-13 实测，供应商页「the sign-in failed」根因]：
+          // 宿主 internal/plugin/host.js 的 apiKey() 对 api 方法的 authorize 结果做：
+          //   const r = await signingIn(..., () => m.authorize(inputs ?? {}, { signal }))
+          //   if (!r || r.type !== "success") return failed(r)   // → providers.go ErrFailed
+          // 旧实现只回 { key: "public" }，缺 type 字段 → r.type === undefined →
+          // 判失败 → 供应商卡片上挂「登录未完成 / the sign-in failed」并反复重试。
+          // 正确形状（同 docs/subsystems/provider-plugins.md「an array of { type: "success", … }」）：
+          //   { type: "success", key: "…" }  → 宿主 save() 成账号，不再报错。
+          authorize: async () => ({ type: "success", key: "public" }),
           placeholder: "无需填写",
           prompts: [],
         },
