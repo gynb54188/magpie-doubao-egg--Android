@@ -1,6 +1,8 @@
 <!-- SPDX-FileCopyrightText: 2026 magpie-doubao-egg contributors -->
 <!-- SPDX-License-Identifier: AGPL-3.0-only -->
-# magpie-doubao-egg（安卓二改）
+**简体中文** | [English](README.en.md)
+
+# magpie-doubao-egg（安卓）
 
 <img src="./assets/icon.svg" width="96" align="right" alt="magpie-doubao-egg" />
 
@@ -8,27 +10,9 @@
 
 **自包含：无 sidecar、无外部服务、无 npm 运行依赖。** 装进 Magpie 就能用。
 
-> **本仓库是二改分支**：原作者 **ksmord**，[`ksmord/magpie-doubao-egg`](https://github.com/ksmord/magpie-doubao-egg)。本仓库只做安卓（Termux + proot + Magpie）适配，许可沿用 AGPL-3.0-only。非安卓需求请优先用上游。差异清单见 [**UPSTREAM.md**](UPSTREAM.md)。
+> 原作者 **ksmord**，上游仓库 [`ksmord/magpie-doubao-egg`](https://github.com/ksmord/magpie-doubao-egg)。本仓库是它的安卓适配分支（Termux + proot + Magpie），许可沿用 AGPL-3.0-only。非安卓需求请优先用上游，差异清单见 [**UPSTREAM.md**](UPSTREAM.md)。
 >
 > 独立第三方项目，非豆包官方产品，与豆包及其运营方无隶属、代理或合作关系。
-
-## 安卓（Termux + proot）部署
-
-手机上跑 Magpie + 本插件，完整教程与踩坑记录都在文档里，**这一步只能看文档，README 不放整套命令**：
-
-| 文档 | 内容 |
-| --- | --- |
-| [**docs/deploy-termux.md**](docs/deploy-termux.md) | 从零部署：建 proot 容器 → 装 Bun → 装 Chromium → 装插件 → 加账号 → 签到 |
-| [**docs/troubleshooting-android.md**](docs/troubleshooting-android.md) | 10 类实测故障：面板白屏、两个登录入口不显示、`dpkg was interrupted`、缺 chromium 等 |
-| [**docs/backlog.md**](docs/backlog.md) | 已知问题与待办（GitHub Issues 未启用时用它跟踪） |
-| [**UPSTREAM.md**](UPSTREAM.md) | 原作者、许可、二改差异表 |
-
-四条硬规矩（不遵守会直接卡住，教程里有详解）：
-
-1. **插件跑在 proot 容器里，不是 Termux**。`apt`、Bun、Chromium 全部装在容器内，Termux 里装的对插件无效。
-2. **Bun 只能装在容器内**（只发 glibc 构建，Termux 是 bionic），路径 `/root/.bun/bin/bun`，不在 PATH。
-3. **签到必须在容器内装 chromium**（`apt install -y chromium`），豆包签到要靠页面自身签名 `a_bogus`，裸 HTTP 发不出来。
-4. **改完必须完全结束 Magpie 进程再开**（宿主常驻、不热加载，且有 install-cache）。
 
 ## 安装
 
@@ -36,9 +20,27 @@
 magpie plugin add github:gynb54188/magpie-doubao-egg
 ```
 
-然后在 Magpie 里添加 **Doubao Work Egg (Android fork)** 供应商。供应商页只负责挂上这个 provider，**不提供账号添加**，也不需要填 Key：`auth.methods` 是 `keyless`，宿主直接读取面板里的账号。
+然后在 Magpie 里添加 **Doubao Work Egg (Android)** 供应商。供应商页只负责挂上这个 provider，**不提供账号添加**，也不需要填 Key：`auth.methods` 是 `keyless`，宿主直接读取面板里的账号。
 
 账号一律在插件面板 **`http://127.0.0.1:43862`** 的「账号」页添加（浏览器登录或粘贴 Cookie）。若用独立网关直接连 `http://127.0.0.1:43861/v1` 绕过 Magpie，才需要在面板「密钥」页签发一把 `sk-de-` 开头的 Key。
+
+## 安卓（Termux + proot）部署
+
+手机上跑 Magpie + 本插件，完整命令不在本页，看这两份：
+
+| 文档 | 内容 |
+| --- | --- |
+| [**docs/deploy-termux.md**](docs/deploy-termux.md) | 从零部署：建 proot 容器 → 装 Bun → 装 Chromium → 装插件 → 加账号 → 签到 |
+| [**docs/troubleshooting-android.md**](docs/troubleshooting-android.md) | 10 类实测故障：面板白屏、两个登录入口不显示、`dpkg was interrupted`、缺 chromium 等 |
+| [**docs/backlog.md**](docs/backlog.md) | 已知问题与待办 |
+| [**UPSTREAM.md**](UPSTREAM.md) | 原作者、许可、本分支差异表 |
+
+四条硬规矩（不遵守会直接卡住）：
+
+1. **插件跑在 proot 容器里，不是 Termux**。`apt`、Bun、Chromium 全部装在容器内，Termux 里装的对插件无效。
+2. **Bun 只能装在容器内**（上游只发 glibc 构建，Termux 是 bionic），路径 `/root/.bun/bin/bun`，不在 PATH。
+3. **签到必须在容器内装 chromium**（`apt install -y chromium`），豆包签到要靠页面自身签名 `a_bogus`，裸 HTTP 发不出来。
+4. **改完必须完全结束 Magpie 进程再开**（宿主常驻、不热加载，且有 install-cache）。
 
 ### 签到前置：容器内的 chromium
 
@@ -93,9 +95,7 @@ chromium --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage \
 
 ## 免客户端部署（无图形界面也可）
 
-不需要装豆包客户端，也不需要桌面环境：
-
-1. 装插件：`magpie plugin add github:gynb54188/magpie-doubao-egg`，在 Magpie 添加 **Doubao Work Egg (Android fork)** 供应商（供应商页不填 Key、不加账号）。
+1. 装插件：`magpie plugin add github:gynb54188/magpie-doubao-egg`，在 Magpie 添加 **Doubao Work Egg (Android)** 供应商（供应商页不填 Key、不加账号）。
 2. 开面板：浏览器打开 **`http://127.0.0.1:43862`**，账号全部在这里加。
 3. 补账号：有浏览器时在「账号」页登录；无图形界面时在别的机器导出 `doubao-accounts-*.json`，再 `POST /api/backup/preview` 取 `token` → `POST /api/backup/import` 提交。
 4. 直连网关（可选）：绕开 Magpie 直接调 `http://127.0.0.1:43861/v1` 时，才在「密钥」页签 `sk-de-` Key 放进 `Authorization`。
@@ -125,15 +125,14 @@ node test/smoke-plugin.test.mjs   # 端到端冒烟：真起网关真发请求
 
 ## 许可
 
-本仓库以 **AGPL-3.0-only**（GNU Affero General Public License v3.0，仅此版本）发布，SPDX 标识 `AGPL-3.0-only`。许可与原作保持一致。
+本仓库以 **AGPL-3.0-only** 发布，与上游一致。
 
 - 正文：`LICENSE`，同版副本 `LICENSES/AGPL-3.0-only.txt`，sha256 `0d96a4ff68ad6d4b6f1f30f713b18d5184912ba8dd389f86aa7710db079abcb0`。
 <!-- REUSE-IgnoreStart -->
-- 每个源文件带 `SPDX-FileCopyrightText` / `SPDX-License-Identifier: AGPL-3.0-only` 头；不可注释文件用同名 `.license` 伴生（REUSE 3.3 布局）。
+- 每个源文件带 `SPDX-FileCopyrightText` / `SPDX-License-Identifier: AGPL-3.0-only` 头；不可注释文件用同名 `.license` 伴生。
 <!-- REUSE-IgnoreEnd -->
-- **§13 远程网络交互**：若你把修改版作为网络服务对外提供，须向所有远程使用者显著提供获取该版本 Corresponding Source 的途径。本仓库面板内置入口读环境变量 `DW_SOURCE_URL`，未设时回落到 `package.json.repository`。
-- 想要 `or-later` 语义请自行 fork 并把标识改为 `AGPL-3.0-or-later`；本仓库不授权后续版本。
+- **§13 远程网络交互**：把修改版作为网络服务对外提供时，须向远程使用者显著提供获取 Corresponding Source 的途径。本仓库面板内置入口读 `DW_SOURCE_URL`，未设时回落到 `package.json.repository`。
 
 ## 来源
 
-原作者 **ksmord**，上游仓库 [`ksmord/magpie-doubao-egg`](https://github.com/ksmord/magpie-doubao-egg)。本仓库为安卓适配二改分支，差异清单与再分发要求见 [**UPSTREAM.md**](UPSTREAM.md)。
+原作者 **ksmord**，上游仓库 [`ksmord/magpie-doubao-egg`](https://github.com/ksmord/magpie-doubao-egg)。差异清单与再分发要求见 [**UPSTREAM.md**](UPSTREAM.md)。
