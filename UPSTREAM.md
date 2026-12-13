@@ -1,4 +1,4 @@
-# 来源与二改说明
+# 来源与适配说明
 
 ## 原作者
 
@@ -8,9 +8,9 @@
 - 作者：**ksmord**
 - 许可：**AGPL-3.0-only**（本仓库继续沿用，未改许可）
 
-本仓库 [`gynb54188/magpie-doubao-egg`](https://github.com/gynb54188/magpie-doubao-egg) 是它的 **fork（二改分支）**，请优先向上游反馈通用问题；仅安卓相关改动才属于本仓库。
+本仓库 [`gynb54188/magpie-doubao-egg--Android`](https://github.com/gynb54188/magpie-doubao-egg--Android) 是它的 **安卓适配分支（fork）**，请优先向上游反馈通用问题；仅安卓相关改动才属于本仓库。
 
-## 二改内容（仅列出差异）
+## 适配内容（仅列出差异）
 
 目标：让插件能在 **安卓手机 + Termux + proot 容器 + Magpie** 这套环境里真正跑起来。
 
@@ -22,12 +22,12 @@
 | 0.0.9 | `Cross-Origin-Resource-Policy: same-origin` → `cross-origin` | 跨源加载子资源被拦 |
 | 0.1.0 | 放行 `<link>/<script>` 这类 no-cors 静态子资源 | 它们不送 `Origin`，被 `sec-fetch-site` 误杀 |
 | 0.1.1 | `loginStatus()` 补 `system` 兜底；`prepare()` 对 `system` 不依赖探测，唤起失败也进 `awaiting_cookie` | proot 里探测不到浏览器，添加账号两个入口都消失 |
-| 0.1.1 | 包元信息标明上游归属；面板显示名标“安卓二改” | 区分二改分支，避免与上游混淆 |
+| 0.1.1 | 包元信息标明上游归属；面板显示名标“安卓” | 区分适配分支，避免与上游混淆 |
 
-排障记录见 [`docs/troubleshooting-android.md`](docs/troubleshooting-android.md)，待办见 [`docs/backlog.md`](docs/backlog.md)。
+排障记录见 [`docs/troubleshooting-android.md`](docs/troubleshooting-android.md)，部署教程见 [`docs/deploy-termux.md`](docs/deploy-termux.md)，待办见 [`docs/backlog.md`](docs/backlog.md)。
 
 ## 许可与再分发
 
 - 本仓库与上游同为 **AGPL-3.0-only**，不得改闭源分发。
 - AGPL §13：对外提供网络交互时，需向使用者展示获取 Corresponding Source 的途径。插件内置 `/source` 页面已实现，可用 `DW_SOURCE_URL` 指向本仓库。
-- 向他人分发本二改版时，请保留本节与 `LICENSE`，并写明基于 `ksmord/magpie-doubao-egg`。
+- 向他人分发本适配版时，请保留本节与 `LICENSE`，并写明基于 `ksmord/magpie-doubao-egg`。
