@@ -98,10 +98,10 @@ chromium --headless=new --no-sandbox --disable-gpu --disable-dev-shm-usage \
 Termux 本体（`~ $`）里：
 
 ```
-magpie plugin add github:gynb54188/magpie-doubao-egg
+magpie plugin add github:gynb54188/magpie-doubao-egg--Android
 ```
 
-或在 Magpie 的「插件」页填仓库地址安装。装完版本应为 **0.1.1**；供应商列表会出现 **Doubao Work Egg (Android fork)**，侧栏出现 **豆包 Egg（安卓二改）**。
+或在 Magpie 的「插件」页填仓库地址安装。装完版本应为 **0.1.1**；供应商列表会出现 **Doubao Work Egg (Android)**，侧栏出现 **豆包 Egg（安卓）**。
 
 装完必须：
 
@@ -114,7 +114,7 @@ magpie plugin add github:gynb54188/magpie-doubao-egg
 
 ## 6. 加第一个账号
 
-打开侧栏 **豆包 Egg（安卓二改）**（本质是 `http://127.0.0.1:43862`）→ 「账号」→ 「添加账号」。
+打开侧栏 **豆包 Egg（安卓）**（本质是 `http://127.0.0.1:43862`）→ 「账号」→ 「添加账号」。
 
 浏览器下拉选 **系统默认浏览器** → 点「打开浏览器登录」。即使自动唤起失败也不要紧，下面会出现 **Cookie 输入框**。
 
@@ -159,7 +159,7 @@ export DW_CHROME_BIN=/usr/bin/chromium
 ## 8. 升级 / 回滚
 
 ```
-magpie plugin add github:gynb54188/magpie-doubao-egg   # 重装即升级
+magpie plugin add github:gynb54188/magpie-doubao-egg--Android   # 重装即升级
 ```
 
 回滚指定版本：在 Magpie 插件页选「安装特定版本」，或把本仓库切到对应 tag 后重装。账号数据存在 `dataDir`（默认 `~/.config/magpie/doubaoegg`），**升级不会清账号**。
@@ -195,4 +195,4 @@ magpie plugin add github:gynb54188/magpie-doubao-egg   # 重装即升级
 | `dpkg was interrupted` | §8 |
 | 签到「未找到 chromium」 | §9 |
 
-已如问题与待办：[`backlog.md`](backlog.md)；来源与二改说明：[`../UPSTREAM.md`](../UPSTREAM.md)。
+已如问题与待办：[`backlog.md`](backlog.md)；来源与适配说明：[`../UPSTREAM.md`](../UPSTREAM.md)。
